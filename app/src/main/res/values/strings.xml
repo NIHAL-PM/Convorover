@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Rover Sensor</string>
+    <string name="notif_channel_name">Rover Sensor Stream</string>
+    <string name="notif_channel_desc">Active low-latency H.264 video and IMU/GPS UDP telemetry stream</string>
+    <string name="notif_title">Rover Sensor Streaming</string>
+    <string name="notif_stop_action">Stop</string>
+</resources>

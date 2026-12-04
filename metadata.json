@@ -1,0 +1,6 @@
+{
+  "name": "Rover Sensor",
+  "description": "Near-zero-latency H.264 UDP video and 50Hz IMU/GPS telemetry streamer for autonomous rovers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
