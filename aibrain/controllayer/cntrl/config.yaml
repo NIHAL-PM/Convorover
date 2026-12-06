@@ -1,0 +1,30 @@
+network:
+  udp_host: "0.0.0.0"
+  udp_port: 5005
+  websocket_host: "0.0.0.0"
+  websocket_port: 8000
+  websocket_path: "/ws/motor"
+
+timing:
+  frame_max_age_seconds: 0.5
+  telemetry_max_age_seconds: 0.5
+  perception_max_age_seconds: 0.5
+  motor_command_interval_seconds: 0.1
+  minimum_decision_interval_seconds: 0.25
+
+safety:
+  confidence_threshold: 0.65
+  low_obstacle_free_ratio: 0.35
+  high_obstacle_free_ratio: 0.55
+  max_pwm: 200
+  max_acceleration_pwm_per_second: 250
+  max_turn_rate_pwm_per_second: 300
+  command_duration_seconds: 0.5
+  forward_pwm: 100
+  turn_pwm: 120
+  reverse_pwm: -70
+
+models:
+  yolo_openvino_xml: "models/yolo11n_openvino_model/yolo11n.xml"
+  segformer_openvino_xml: "models/segformer_b0_ade20k.xml"
+  dino_source: "dinov2_vits14"

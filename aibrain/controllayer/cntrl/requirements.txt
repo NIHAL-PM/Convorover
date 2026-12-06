@@ -1,0 +1,7 @@
+av>=11
+numpy>=1
+opencv-python>=4.8
+PyYAML>=6
+websockets>=12
+torch>=2.1
+openvino>=2024.0
