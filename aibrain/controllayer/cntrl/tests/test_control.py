@@ -51,6 +51,20 @@ class ControlLayerTests(unittest.TestCase):
         command = control.decide(self.intent(timestamp=99.0), now=100.0)
         self.assertEqual(command.wire_format(), "0,0")
 
+    def test_acceleration_limit_applies_to_forward_speed(self):
+        control = ControlLayer(max_acceleration_pwm_per_second=20)
+        control.arm()
+        control._last_command_timestamp = 10.0
+        command = control.decide(self.intent(timestamp=10.1), now=10.1)
+        self.assertEqual(command.wire_format(), "2,2")
+
+    def test_turn_rate_limit_applies_to_differential_speed(self):
+        control = ControlLayer(max_turn_rate_pwm_per_second=30)
+        control.arm()
+        control._last_command_timestamp = 10.0
+        command = control.decide(self.intent("TURN_LEFT", timestamp=10.1), now=10.1)
+        self.assertEqual(command.wire_format(), "-3,3")
+
 
 if __name__ == "__main__":
     unittest.main()

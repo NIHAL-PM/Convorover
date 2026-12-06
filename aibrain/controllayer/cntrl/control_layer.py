@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Optional
 
 from .ai_layer import NavigationIntent, VALID_INTENTS
 
@@ -71,17 +71,17 @@ class ControlLayer:
         return max(-self.max_pwm, min(self.max_pwm, int(value)))
 
     def decide(self, intent: Optional[NavigationIntent], now: Optional[float] = None) -> MotorCommand:
-        now = now or time.monotonic()
+        now = time.monotonic() if now is None else now
         left = right = 0
 
         if not self.armed or self.emergency_stopped:
-            return MotorCommand(0, 0, now)
+            return self._stop(now)
         if intent is None or intent.intent not in VALID_INTENTS:
-            return MotorCommand(0, 0, now)
+            return self._stop(now)
         if intent.confidence < self.confidence_threshold:
-            return MotorCommand(0, 0, now)
-        if now - intent.timestamp > self.command_duration:
-            return MotorCommand(0, 0, now)
+            return self._stop(now)
+        if not 0 <= now - intent.timestamp <= self.command_duration:
+            return self._stop(now)
 
         if intent.intent == "MOVE_FORWARD":
             left = right = self.forward_pwm
@@ -98,10 +98,16 @@ class ControlLayer:
         right = self.clamp(right)
         elapsed = max(now - self._last_command_timestamp, 0.0)
         if elapsed > 0:
-            left_limit = self.max_acceleration * elapsed
-            right_limit = self.max_acceleration * elapsed
-            left = self._approach(self._last_left, left, left_limit)
-            right = self._approach(self._last_right, right, right_limit)
+            current_speed = (self._last_left + self._last_right) / 2
+            target_speed = (left + right) / 2
+            current_turn = (self._last_right - self._last_left) / 2
+            target_turn = (right - left) / 2
+            speed = self._approach(
+                current_speed, target_speed, self.max_acceleration * elapsed
+            )
+            turn = self._approach(current_turn, target_turn, self.max_turn_rate * elapsed)
+            left = self.clamp(round(speed - turn))
+            right = self.clamp(round(speed + turn))
 
         self._last_left = left
         self._last_right = right
@@ -109,8 +115,14 @@ class ControlLayer:
         return MotorCommand(left, right, now)
 
     @staticmethod
-    def _approach(current: int, target: int, limit: float) -> int:
+    def _approach(current: float, target: float, limit: float) -> float:
         delta = target - current
         if abs(delta) <= limit:
             return target
-        return current + (int(limit) if delta > 0 else -int(limit))
+        return current + (limit if delta > 0 else -limit)
+
+    def _stop(self, now: float) -> MotorCommand:
+        self._last_left = 0
+        self._last_right = 0
+        self._last_command_timestamp = now
+        return MotorCommand(0, 0, now)

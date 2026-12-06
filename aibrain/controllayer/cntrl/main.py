@@ -5,9 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-import os
 import sys
-import time
 from pathlib import Path
 
 import yaml
@@ -27,19 +25,38 @@ def load_config(path: str) -> dict:
 async def motor_loop(control: ControlLayer, ai: NavigationAI, receiver: RoverUDPReceiver,
                      perception: PerceptionPipeline, server: MotorWebSocketServer,
                      interval: float) -> None:
-    latest_intent = None
-    latest_perception = None
-
+    was_connected = False
+    connection_generation = -1
     while True:
+        if not server.connected:
+            if was_connected:
+                logging.warning("ESP32 disconnected; controller disarmed")
+                control.disarm()
+            was_connected = False
+            await asyncio.sleep(interval)
+            continue
+        if not was_connected or server.connection_generation != connection_generation:
+            control.disarm()
+            was_connected = True
+            connection_generation = server.connection_generation
+            logging.info("ESP32 connected; controller remains disarmed")
+
         snapshot = receiver.snapshot()
-        latest_perception = perception.infer(snapshot.frame)
-        latest_intent = ai.decide(
+        perception_result = await asyncio.to_thread(perception.infer, snapshot.frame)
+        if (
+            not server.connected
+            or server.connection_generation != connection_generation
+        ):
+            control.disarm()
+            was_connected = False
+            continue
+        intent = ai.decide(
             snapshot.frame_timestamp,
             snapshot.telemetry,
             snapshot.telemetry_timestamp,
-            latest_perception,
+            perception_result,
         )
-        motor_command = control.decide(latest_intent)
+        motor_command = control.decide(intent)
         await server.send(motor_command.wire_format())
         await asyncio.sleep(interval)
 
@@ -73,19 +90,27 @@ async def run(config: dict) -> None:
     timing = config["timing"]
     safety = config["safety"]
     models = config["models"]
+    project_root = Path(__file__).resolve().parents[3]
+
+    def model_path(key: str) -> str:
+        path = Path(models[key])
+        return str(path if path.is_absolute() else project_root / path)
+
+    perception = PerceptionPipeline(
+        model_path("yolo_openvino_xml"),
+        model_path("segformer_openvino_xml"),
+        model_path("dino_hub_dir"),
+        yolo_confidence_threshold=models["yolo_confidence_threshold"],
+        yolo_iou_threshold=models["yolo_iou_threshold"],
+        traversable_class_ids=tuple(models["traversable_class_ids"]),
+        segmentation_mean=tuple(models["segmentation_mean"]),
+        segmentation_std=tuple(models["segmentation_std"]),
+        openvino_device=models["openvino_device"],
+    )
+    perception.load()
 
     receiver = RoverUDPReceiver(network["udp_host"], network["udp_port"])
     receiver.start()
-
-    perception = PerceptionPipeline(
-        models.get("yolo_openvino_xml", ""),
-        models.get("segformer_openvino_xml", ""),
-        models.get("dino_source", "dinov2_vits14"),
-    )
-    try:
-        perception.load()
-    except RuntimeError as exc:
-        logging.exception("%s", exc)
 
     ai = NavigationAI(
         confidence_threshold=safety["confidence_threshold"],
@@ -111,18 +136,35 @@ async def run(config: dict) -> None:
         network["websocket_port"],
         network["websocket_path"],
     )
-    await server.start()
-
-    motor_task = asyncio.create_task(
-        motor_loop(control, ai, receiver, perception, server, timing["motor_command_interval_seconds"])
-    )
-    command_task = asyncio.create_task(command_loop(control))
+    motor_task = None
+    command_task = None
     try:
-        await command_task
+        await server.start()
+        motor_task = asyncio.create_task(
+            motor_loop(
+                control,
+                ai,
+                receiver,
+                perception,
+                server,
+                timing["motor_command_interval_seconds"],
+            )
+        )
+        command_task = asyncio.create_task(command_loop(control))
+        done, _ = await asyncio.wait(
+            (motor_task, command_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in done:
+            await task
     finally:
         control.emergency_stop()
         await server.send("0,0")
-        motor_task.cancel()
+        tasks = [task for task in (motor_task, command_task) if task is not None]
+        for task in tasks:
+            if task is not None and not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await server.stop()
         receiver.stop()
 

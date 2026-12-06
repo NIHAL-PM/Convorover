@@ -49,7 +49,7 @@ The script runs OpenVINO CPU compilation and zero-input execution for both OpenV
 
 All three models and conversion dependencies are downloaded from the internet. This setup targets CPU inference. The AMD Radeon RX 6500M is not an OpenVINO-supported GPU target; no AMD GPU acceleration is claimed.
 
-**Important:** this installs and verifies weights only. The current `perception.py` does not yet implement YOLO or SegFormer preprocessing/postprocessing, and does not load DINOv2 for feature inference. It must not be treated as working rover perception or autonomous control. Review the upstream model licenses and terms before deployment.
+The perception module loads both OpenVINO models and local pretrained DINOv2-Small, runs YOLO detection and SegFormer ADE20K segmentation on each frame, and exposes DINOv2's normalized CLS embedding as a visual feature only. Missing assets or inference errors fail explicitly rather than producing synthetic perception results. The deterministic traversability estimate is based on configurable ADE20K floor, road, and sidewalk classes; validate and tune it against representative rover-camera data before any movement. Model load checks do not establish perception accuracy, obstacle recall, or safe autonomous navigation. Review upstream model licenses and terms before deployment.
 
 ## Configuration
 

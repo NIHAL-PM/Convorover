@@ -27,4 +27,10 @@ safety:
 models:
   yolo_openvino_xml: "models/yolo11n_openvino_model/yolo11n.xml"
   segformer_openvino_xml: "models/segformer_b0_ade20k.xml"
-  dino_source: "dinov2_vits14"
+  dino_hub_dir: "models/.torchhub"
+  openvino_device: "CPU"
+  yolo_confidence_threshold: 0.25
+  yolo_iou_threshold: 0.45
+  traversable_class_ids: [3, 6, 11]
+  segmentation_mean: [0.485, 0.456, 0.406]
+  segmentation_std: [0.229, 0.224, 0.225]

@@ -19,11 +19,16 @@ class MotorWebSocketServer:
         self.path = path
         self._server = None
         self._connection = None
+        self._connection_generation = 0
         self._log = logging.getLogger(__name__)
 
     @property
     def connected(self) -> bool:
         return self._connection is not None
+
+    @property
+    def connection_generation(self) -> int:
+        return self._connection_generation
 
     async def start(self) -> None:
         if websockets is None:
@@ -78,6 +83,7 @@ class MotorWebSocketServer:
             await websocket.close(code=1008, reason="Motor endpoint already occupied")
             return
         self._connection = websocket
+        self._connection_generation += 1
         self._log.info("ESP32 motor client connected")
         try:
             async for message in websocket:
